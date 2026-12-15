@@ -1,0 +1,411 @@
+# Lanternfall, chapter one: "The Home Light".
+# Rooms, items and puzzle rules. The engine validates every reference at load.
+
+title: "LANTERNFALL"
+intro: |
+  LANTERNFALL
+  Chapter One: The Home Light
+
+  Last night every lamp along the coast of Vell went dark at once.
+  No ship has come since. You are the keeper, and your own tower
+  stands black against the fog. Somebody has to start somewhere.
+
+  (Type HELP if you are new to this sort of thing.)
+start: cottage
+max_score: 50
+
+rooms:
+  cottage:
+    name: Keeper's Cottage
+    description: |
+      A low stone room that smells of paraffin and wet wool. A narrow bed,
+      a table with a single drawer, and a shortwave radio hissing quietly
+      on the shelf. The door east lets in a grey seam of fog.
+    exits:
+      east: yard
+      out: yard
+
+  yard:
+    name: Windy Yard
+    description: |
+      Wet grass flattened by the wind. The cottage sits to the west. A
+      cinder path climbs north toward the lighthouse, wooden steps drop
+      east to the shore, and a squat oil shed hunches to the south.
+    exits:
+      west: cottage
+      in: cottage
+      north: cliff_path
+      east: shore
+      down: shore
+      south:
+        to: oil_shed
+        requires: shed_open
+        blocked: The oil shed door is held shut by a heavy padlock.
+
+  oil_shed:
+    name: Oil Shed
+    description: |
+      Shelves of dented tins, coils of rope, and a calendar stopped at a
+      month nobody remembers. Light leaks through a cracked pane. The
+      yard is back to the north.
+    exits:
+      north: yard
+      out: yard
+
+  cliff_path:
+    name: Foot of the Lighthouse
+    description: |
+      The path ends at the white flank of the tower, streaked with rust
+      and gull droppings. Far below, surf chews on the rocks. A heavy
+      door faces you to the north. The yard is south.
+    exits:
+      south: yard
+      north:
+        to: tower_base
+        requires: tower_open
+        blocked: The tower door is shut.
+      in:
+        to: tower_base
+        requires: tower_open
+        blocked: The tower door is shut.
+
+  tower_base:
+    name: Base of the Tower
+    dark: true
+    description: |
+      A round chamber of whitewashed stone, cold as a well. An iron
+      staircase spirals up into blackness. Daylight lies beyond the
+      door to the south.
+    exits:
+      south: cliff_path
+      out: cliff_path
+      up: watch_room
+
+  watch_room:
+    name: Watch Room
+    dark: true
+    description: |
+      The keeper's watch room. A brass clockwork drum fills the centre,
+      its chains vanishing into the ceiling: it is what turns the great
+      lens above. The stair continues up toward a grey glow, and down.
+    exits:
+      up: lamp_room
+      down: tower_base
+
+  lamp_room:
+    name: Lamp Room
+    description: |
+      Glass on every side, and fog pressed against it like wool. In the
+      middle sits the great lamp inside its ring of prisms, cold and
+      dark. The only way out is the stair down.
+    exits:
+      down: watch_room
+
+  shore:
+    name: Shingle Shore
+    description: |
+      Grey pebbles, grey water, grey sky. A long tangle of kelp has been
+      thrown up by the night's storm. Steps lead west back up to the yard,
+      and the shore runs north toward the tide pools.
+    exits:
+      west: yard
+      up: yard
+      north: tidepools
+
+  tidepools:
+    name: Tide Pools
+    description: |
+      Shallow pools in black rock, each one a small cold world of
+      anemones and darting shrimp. The shore lies south.
+    exits:
+      south: shore
+
+items:
+  logbook:
+    name: logbook
+    aliases: [log, log book, book, pages]
+    location: cottage
+    description: |
+      The station logbook. Half its pages have been torn out. The last
+      entry, in your own hand, reads: "All lights burning. Fog rising."
+      The spine feels oddly stiff, as if something is pressed inside.
+    description_when:
+      key_found: |
+        The station logbook, missing half its pages. The last entry, in
+        your own hand, reads: "All lights burning. Fog rising."
+
+  brass_key:
+    name: brass key
+    aliases: [key]
+    description: A small brass key stamped OIL.
+
+  lantern:
+    name: tin lantern
+    aliases: [lantern]
+    location: cottage
+    light_when: lantern_lit
+    description: A dented tin storm lantern, about a quarter full of oil. It is not lit.
+    description_when:
+      lantern_lit: A dented tin storm lantern, burning with a steady yellow flame.
+
+  drawer:
+    name: drawer
+    aliases: [table drawer, table]
+    location: cottage
+    scenery: true
+    takeable: false
+    fixed: The table is far too heavy to lug around.
+    description: A single shallow drawer in the table. It is closed.
+    description_when:
+      drawer_open: The drawer hangs open. It is empty now.
+
+  matchbox:
+    name: box of matches
+    aliases: [matchbox, matches, match, box]
+    description: A cardboard box of storm matches. Enough for a while.
+
+  radio:
+    name: radio
+    aliases: [shortwave, shortwave radio, wireless]
+    location: cottage
+    scenery: true
+    takeable: false
+    fixed: The radio is bolted to the shelf.
+    description: |
+      You turn the dial. Static, and under it a calm voice repeating
+      three numbers: "Seven. Three. One." Then static again.
+
+  shed_door:
+    name: shed door
+    aliases: [door, padlock, lock, shed]
+    location: yard
+    scenery: true
+    takeable: false
+    fixed: It's a door. It stays on its hinges.
+    description: A plank door held shut with a heavy padlock stamped OIL.
+    description_when:
+      shed_open: The shed door stands open, the padlock hanging from its hasp.
+
+  oil_can:
+    name: oil can
+    aliases: [can, oil, paraffin, tin]
+    location: oil_shed
+    description: A heavy can of lamp oil, sloshing and full.
+    description_when:
+      lamp_fuelled: An oil can, now nearly empty.
+
+  tower_door:
+    name: tower door
+    aliases: [door, lighthouse door]
+    location: cliff_path
+    scenery: true
+    takeable: false
+    fixed: You'd sooner lift the lighthouse.
+    description: A heavy door swollen with salt. It looks stuck rather than locked.
+    description_when:
+      tower_open: The tower door stands open.
+
+  kelp:
+    name: kelp
+    aliases: [seaweed, tangle, weed]
+    location: shore
+    scenery: true
+    takeable: false
+    fixed: It's slimy, heavy and mostly sea. You leave it be.
+    description: A heaped tangle of kelp. Something metallic glints inside it.
+    description_when:
+      crank_found: A heaped tangle of kelp, now pulled apart.
+
+  crank:
+    name: crank handle
+    aliases: [crank, handle]
+    description: |
+      An iron crank handle with a square socket. It has "VELL LT" stamped
+      on the grip. It's the winding crank from your own tower.
+
+  float:
+    name: glass float
+    aliases: [float, ball, glass ball, note, paper]
+    location: tidepools
+    description: |
+      A green glass fishing float. Rolled up inside, behind a cork, is a
+      scrap of paper: "If the lights go out, start with your own. - M."
+
+  clockwork:
+    name: clockwork drum
+    aliases: [clockwork, drum, mechanism, chains, shaft]
+    location: watch_room
+    scenery: true
+    takeable: false
+    fixed: It weighs more than the cottage.
+    description: |
+      A brass drum as tall as you, with weights on chains. The winding
+      shaft sticks out, square and bare. The clockwork has run down.
+    description_when:
+      clockwork_wound: The clockwork drum ticks steadily, its weights wound high.
+
+  great_lamp:
+    name: great lamp
+    aliases: [lamp, beacon, wick, reservoir, lens, prisms]
+    location: lamp_room
+    scenery: true
+    takeable: false
+    fixed: It is the lighthouse. It stays.
+    description: |
+      A brass wick lamp inside a ring of glass prisms taller than you.
+      Its oil reservoir is bone dry.
+    description_when:
+      lamp_lit: The great lamp blazes, and its prisms throw the light across the sea.
+      lamp_fuelled: A brass wick lamp inside a ring of prisms. Its reservoir is full.
+
+rules:
+  # Cottage
+  - verbs: [examine, read, open, search]
+    object: logbook
+    once: key_found
+    effects: {move: {brass_key: here}, score: 5}
+    message: |
+      You riffle through the logbook. A brass key slips from between the
+      last pages and clatters on the floor.
+
+  - verbs: [open, search, pull]
+    object: drawer
+    once: drawer_open
+    effects: {move: {matchbox: here}, set: [drawer_open]}
+    message: You tug the drawer open. Inside is a box of matches.
+
+  - verbs: [listen]
+    object: radio
+    message: '"Seven. Three. One." Then static.'
+
+  # Lantern
+  - verbs: [light]
+    object: lantern
+    with: matchbox
+    requires: {not_flags: [lantern_lit]}
+    effects: {set: [lantern_lit]}
+    message: You strike a match and touch it to the wick. The lantern glows warm and yellow.
+    fail: It's already burning.
+
+  - verbs: [light]
+    object: lantern
+    requires: {not_flags: [lantern_lit]}
+    message: You pat your pockets. You have nothing to light it with.
+    fail: It's already burning.
+
+  - verbs: [extinguish]
+    object: lantern
+    requires: {flags: [lantern_lit]}
+    effects: {clear: [lantern_lit]}
+    message: You turn the wick down until the flame goes out.
+    fail: It isn't lit.
+
+  # Oil shed
+  - verbs: [open]
+    object: shed_door
+    with: brass_key
+    once: shed_open
+    effects: {set: [shed_open], score: 5}
+    message: The brass key turns stiffly. The padlock drops open and the door creaks wide.
+
+  - verbs: [open]
+    object: shed_door
+    requires: {not_flags: [shed_open]}
+    message: It's padlocked. The lock is stamped OIL.
+    fail: It's already open.
+
+  # Tower door
+  - verbs: [open, push, pull]
+    object: tower_door
+    once: tower_open
+    effects: {set: [tower_open]}
+    message: You put your shoulder to the door. Salt-swollen wood gives with a groan.
+
+  # Shore
+  - verbs: [search, examine, pull, take]
+    object: kelp
+    once: crank_found
+    effects: {move: {crank: here}, score: 10}
+    message: |
+      You haul the kelp apart. Tangled in it is an iron crank handle,
+      flung here, surely, from your own tower.
+
+  # Watch room
+  - verbs: [wind, use]
+    object: clockwork
+    with: crank
+    once: clockwork_wound
+    effects: {set: [clockwork_wound], score: 10}
+    message: |
+      You fit the crank to the shaft and wind until your arms burn. The
+      weights rise on their chains, and the drum begins to tick.
+
+  - verbs: [wind]
+    object: clockwork
+    requires: {not_flags: [clockwork_wound]}
+    message: The winding shaft is square and bare. You'll need a crank handle.
+    fail: It's already wound.
+
+  - verbs: [use]
+    object: crank
+    requires: {present: [clockwork]}
+    once: clockwork_wound
+    effects: {set: [clockwork_wound], score: 10}
+    message: |
+      You fit the crank to the shaft and wind until your arms burn. The
+      weights rise on their chains, and the drum begins to tick.
+
+  # Lamp room
+  - verbs: [pour, use]
+    object: oil_can
+    with: great_lamp
+    once: lamp_fuelled
+    effects: {set: [lamp_fuelled], score: 10}
+    message: You fill the reservoir to the brim. The wick drinks the oil greedily.
+
+  - verbs: [pour, use]
+    object: oil_can
+    requires: {room: lamp_room}
+    once: lamp_fuelled
+    effects: {set: [lamp_fuelled], score: 10}
+    message: You fill the reservoir to the brim. The wick drinks the oil greedily.
+
+  - verbs: [pour]
+    object: oil_can
+    message: This isn't the place to waste good oil.
+
+  - verbs: [light]
+    object: great_lamp
+    with: matchbox
+    requires: {flags: [lamp_fuelled, clockwork_wound]}
+    effects: {set: [lamp_lit], score: 10, end: true}
+    message: |
+      You strike a match and lean into the prisms. The wick catches; a
+      gold light swells, and the great lens begins to turn. A blade of
+      light sweeps out across the fog, once, twice, steady as a heartbeat.
+
+      Far to the south, very faint, a second light blinks back three times
+      and goes dark again.
+
+  - verbs: [light]
+    object: great_lamp
+    with: matchbox
+    requires: {flags: [lamp_fuelled]}
+    message: |
+      The wick catches and a gold light blooms, but the lens sits still. A
+      light that doesn't turn is just a candle; no ship would know it. You
+      pinch out the flame. The clockwork below must be wound first.
+
+  - verbs: [light]
+    object: great_lamp
+    with: matchbox
+    message: The reservoir is bone dry. There's nothing for the flame to burn.
+
+  - verbs: [light]
+    object: great_lamp
+    with: lantern
+    message: The lantern's flame can't reach through the wick guard. A match would do it.
+
+  - verbs: [light]
+    object: great_lamp
+    message: You'll need a flame. Matches, perhaps.

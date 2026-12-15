@@ -1,3 +1,68 @@
 # Lanternfall
 
-A retro text adventure for the web, nostalgic but modern.
+A retro text adventure for the web, nostalgic but modern. You are the last
+keeper on the fog-bound island of Vell, and every lamp on the coast has gone
+dark. Relight them.
+
+Plan: see the project plan doc (milestones 1 to 5).
+
+## Status
+
+**Milestone 1: engine in a terminal.** Chapter one ("The Home Light") is
+playable end to end: 9 locations, the classic parser, saves and undo.
+
+## Play
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+lanternfall            # or: python -m lanternfall
+lanternfall --fast     # no teletype effect
+```
+
+Commands: `LOOK`, `TAKE LANTERN`, `N`/`GO NORTH`, `EXAMINE LOGBOOK`,
+`OPEN DOOR WITH KEY`, `INVENTORY`, `SCORE`, `UNDO`, `SAVE [name]`,
+`RESTORE [name or code]`, `SAVE CODE`, `VERBOSE`, `BRIEF`, `HELP`, `QUIT`.
+Chain commands with commas or "then": `take key, n then look`.
+
+## Tests
+
+```bash
+pytest
+```
+
+`tests/test_walkthrough.py` plays the whole chapter, so every puzzle stays
+solvable after each change.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `src/lanternfall/models.py` | Pydantic schema for the world, with reference checks |
+| `src/lanternfall/parser.py` | Classic verb/noun parser: synonyms, directions, prepositions, chaining |
+| `src/lanternfall/engine.py` | Game state, rules, darkness, saves, undo, AI fallback hook |
+| `src/lanternfall/content/world.yaml` | Chapter one: rooms, items and puzzle rules |
+| `src/lanternfall/cli.py` | Terminal front end with teletype effect |
+
+## Writing content
+
+Rooms, items and puzzles live in `world.yaml`. A puzzle is a rule:
+
+```yaml
+- verbs: [open]
+  object: shed_door
+  with: brass_key          # optional; implied if the player carries it
+  requires: {not_flags: [shed_open]}
+  effects: {set: [shed_open], score: 5}
+  message: The padlock drops open.
+```
+
+The loader rejects unknown rooms, items and directions at startup.
+
+## AI assist
+
+On by default. The engine calls an `Interpreter` only when the classic parser
+fails, and the interpreter may only return a command the classic parser
+understands, so the AI never decides outcomes. The Claude-backed interpreter
+lands in milestone 4; until then the hook is unused. Turn it off with
+`--no-ai`.
