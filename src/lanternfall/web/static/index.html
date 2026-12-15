@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050a06">
+  <title>Lanternfall</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23040a05'/%3E%3Cpath d='M7 3h2v2H7zM6 5h4v8H6z' fill='%237dff9b'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="theme-green fx-on">
+  <div class="crt">
+    <header class="bar">
+      <span class="brand">LANTERNFALL</span>
+      <span class="status" id="status" aria-live="off">
+        <span id="room">...</span>
+        <span class="sep">|</span>
+        <span>SCORE <b id="score">0</b>/<b id="max">0</b></span>
+        <span class="sep">|</span>
+        <span>TURNS <b id="turns">0</b></span>
+      </span>
+      <button class="menu-btn" id="menu-btn" aria-haspopup="dialog" aria-controls="settings" title="Settings">[ MENU ]</button>
+    </header>
+
+    <main id="screen" class="screen" role="log" aria-live="polite" aria-label="Game output"></main>
+
+    <form id="prompt" class="prompt" autocomplete="off">
+      <label for="cmd" class="caret">&gt;</label>
+      <input id="cmd" name="cmd" type="text" maxlength="200" spellcheck="false"
+             autocapitalize="none" autocorrect="off" enterkeyhint="send"
+             aria-label="Type a command" autofocus>
+      <button type="submit" class="send" aria-label="Send">&#9166;</button>
+    </form>
+
+    <div class="overlay" aria-hidden="true"></div>
+  </div>
+
+  <dialog id="settings" aria-label="Settings">
+    <form method="dialog" class="settings">
+      <h2>SETTINGS</h2>
+      <fieldset>
+        <legend>Screen</legend>
+        <label><input type="radio" name="theme" value="green" checked> Green phosphor</label>
+        <label><input type="radio" name="theme" value="amber"> Amber</label>
+        <label><input type="radio" name="theme" value="blue"> White on blue</label>
+        <label><input type="radio" name="theme" value="contrast"> High contrast</label>
+      </fieldset>
+      <fieldset>
+        <legend>Effects</legend>
+        <label><input type="checkbox" name="fx" checked> Scanlines and glow</label>
+        <label><input type="checkbox" name="teletype" checked> Teletype text</label>
+        <label><input type="checkbox" name="beep"> Beep on errors</label>
+      </fieldset>
+      <fieldset>
+        <legend>Text size</legend>
+        <input type="range" name="size" min="14" max="26" step="1" value="18" aria-label="Text size">
+      </fieldset>
+      <div class="actions">
+        <button type="button" id="new-game">NEW GAME</button>
+        <button value="close">CLOSE</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

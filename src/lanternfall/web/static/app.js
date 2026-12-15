@@ -1,0 +1,205 @@
+// Lanternfall terminal client: WebSocket, teletype output, history, settings.
+(() => {
+  "use strict";
+
+  const $ = (sel) => document.querySelector(sel);
+  const screen = $("#screen");
+  const input = $("#cmd");
+  const form = $("#prompt");
+  const dialog = $("#settings");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---------------------------------------------------------------- identity
+  function playerId() {
+    let id = localStorage.getItem("lf.player");
+    if (!id) {
+      id = (crypto.randomUUID && crypto.randomUUID()) ||
+        Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem("lf.player", id);
+    }
+    return id;
+  }
+
+  // ---------------------------------------------------------------- settings
+  const defaults = { theme: "green", fx: true, teletype: true, beep: false, size: 18 };
+  const settings = Object.assign({}, defaults, JSON.parse(localStorage.getItem("lf.settings") || "{}"));
+
+  function applySettings() {
+    document.body.className = `theme-${settings.theme}` + (settings.fx ? " fx-on" : "");
+    document.documentElement.style.setProperty("--size", `${settings.size}px`);
+    const f = dialog.querySelector("form");
+    f.theme.value = settings.theme;
+    f.fx.checked = settings.fx;
+    f.teletype.checked = settings.teletype;
+    f.beep.checked = settings.beep;
+    f.size.value = settings.size;
+    localStorage.setItem("lf.settings", JSON.stringify(settings));
+  }
+
+  dialog.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.name === "theme") settings.theme = t.value;
+    else if (t.type === "checkbox") settings[t.name] = t.checked;
+    else if (t.name === "size") settings.size = Number(t.value);
+    applySettings();
+  });
+  $("#menu-btn").addEventListener("click", () => dialog.showModal());
+  dialog.addEventListener("close", () => input.focus());
+  $("#new-game").addEventListener("click", () => {
+    if (confirmNewGame()) {
+      send({ type: "new_game" });
+      screen.replaceChildren();
+      dialog.close();
+    }
+  });
+  function confirmNewGame() {
+    const btn = $("#new-game");
+    if (btn.dataset.armed) return true;
+    btn.dataset.armed = "1";
+    btn.textContent = "SURE? CLICK AGAIN";
+    setTimeout(() => { delete btn.dataset.armed; btn.textContent = "NEW GAME"; }, 3000);
+    return false;
+  }
+
+  // ------------------------------------------------------------------ output
+  const queue = [];
+  let printing = false;
+  let skip = false;
+
+  function lineClass(text) {
+    if (/^[A-Z'][A-Z' ]{2,40}$/.test(text) && text === text.toUpperCase()) return "room";
+    if (/^\(.*\)$/.test(text)) return "system";
+    return "";
+  }
+
+  function addLine(text, cls) {
+    const p = document.createElement("p");
+    if (cls) p.className = cls;
+    p.textContent = text;
+    screen.appendChild(p);
+    screen.scrollTop = screen.scrollHeight;
+    return p;
+  }
+
+  function enqueue(lines) {
+    for (const l of lines) for (const part of String(l).split("\n")) queue.push(part);
+    if (!printing) drain();
+  }
+
+  async function drain() {
+    printing = true;
+    while (queue.length) {
+      const text = queue.shift();
+      const p = addLine("", lineClass(text));
+      if (!settings.teletype || reducedMotion || skip) {
+        p.textContent = text;
+      } else {
+        for (let i = 0; i < text.length; i += 3) {
+          if (skip) break;
+          p.textContent = text.slice(0, i + 3);
+          screen.scrollTop = screen.scrollHeight;
+          await new Promise((r) => setTimeout(r, 8));
+        }
+        p.textContent = text;
+      }
+      screen.scrollTop = screen.scrollHeight;
+    }
+    printing = false;
+    skip = false;
+  }
+
+  // Any key or tap skips the teletype for the current reply.
+  document.addEventListener("keydown", () => { if (printing) skip = true; });
+  screen.addEventListener("click", () => { if (printing) skip = true; input.focus(); });
+
+  let audio;
+  function beep() {
+    if (!settings.beep) return;
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = "square";
+    osc.frequency.value = 880;
+    gain.gain.value = 0.04;
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + 0.08);
+  }
+
+  function showStatus(s) {
+    if (!s) return;
+    $("#room").textContent = s.room.toUpperCase();
+    $("#score").textContent = s.score;
+    $("#max").textContent = s.max_score;
+    $("#turns").textContent = s.turns;
+  }
+
+  // ------------------------------------------------------------- connection
+  let ws;
+  let retry = 0;
+  const pending = [];
+
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws?player=${encodeURIComponent(playerId())}`);
+    ws.onopen = () => {
+      retry = 0;
+      while (pending.length) ws.send(pending.shift());
+    };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "output") {
+        if (msg.error) beep();
+        enqueue(msg.lines);
+        showStatus(msg.status);
+      }
+    };
+    ws.onclose = () => {
+      const wait = Math.min(10000, 500 * 2 ** retry++);
+      if (retry === 2) addLine("(Connection lost. Reconnecting...)", "system");
+      setTimeout(connect, wait);
+    };
+  }
+
+  function send(obj) {
+    const data = JSON.stringify(obj);
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
+    else pending.push(data);
+  }
+
+  // ----------------------------------------------------------------- input
+  const history = JSON.parse(localStorage.getItem("lf.history") || "[]");
+  let cursor = history.length;
+  let draft = "";
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    input.value = "";
+    if (printing) { skip = true; queue.length = 0; }
+    addLine(`> ${text.toUpperCase()}`, "echo");
+    if (text) {
+      if (history[history.length - 1] !== text) history.push(text);
+      history.splice(0, Math.max(0, history.length - 100));
+      localStorage.setItem("lf.history", JSON.stringify(history));
+    }
+    cursor = history.length;
+    send({ type: "command", text });
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" && cursor > 0) {
+      if (cursor === history.length) draft = input.value;
+      input.value = history[--cursor];
+      e.preventDefault();
+    } else if (e.key === "ArrowDown" && cursor < history.length) {
+      cursor++;
+      input.value = cursor === history.length ? draft : history[cursor];
+      e.preventDefault();
+    }
+  });
+
+  applySettings();
+  connect();
+  input.focus();
+})();
