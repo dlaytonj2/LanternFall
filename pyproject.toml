@@ -27,7 +27,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "lanternfall.content" = ["*.yaml"]
-"lanternfall.web" = ["static/*"]
+"lanternfall.web" = ["static/*", "static/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

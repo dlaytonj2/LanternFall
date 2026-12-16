@@ -24,6 +24,13 @@ def test_index_page_served(client):
     assert client.get("/static/app.js").status_code == 200
 
 
+def test_ibm_pc_fonts_served(client):
+    for name in ("Web437_IBM_MDA.woff", "Web437_IBM_VGA_9x16.woff"):
+        r = client.get(f"/static/fonts/{name}")
+        assert r.status_code == 200
+        assert r.content[:4] == b"wOFF"
+
+
 def test_new_player_gets_intro_and_can_play(client):
     with client.websocket_connect(f"/ws?player={PLAYER}") as ws:
         msg, text = receive_text(ws)

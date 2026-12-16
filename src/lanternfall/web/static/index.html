@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23040a05'/%3E%3Cpath d='M7 3h2v2H7zM6 5h4v8H6z' fill='%237dff9b'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body class="theme-green fx-on">
+<body class="theme-green font-mda fx-on">
   <div class="crt">
     <header class="bar">
       <span class="brand">LANTERNFALL</span>
@@ -46,15 +46,22 @@
         <label><input type="radio" name="theme" value="contrast"> High contrast</label>
       </fieldset>
       <fieldset>
+        <legend>Font</legend>
+        <label><input type="radio" name="font" value="mda" checked> IBM MDA, 1981</label>
+        <label><input type="radio" name="font" value="vga"> IBM VGA, 1987</label>
+        <label><input type="radio" name="font" value="modern"> Modern (smooth)</label>
+      </fieldset>
+      <fieldset>
         <legend>Effects</legend>
         <label><input type="checkbox" name="fx" checked> Scanlines and glow</label>
         <label><input type="checkbox" name="teletype" checked> Teletype text</label>
         <label><input type="checkbox" name="beep"> Beep on errors</label>
       </fieldset>
       <fieldset>
-        <legend>Text size</legend>
-        <input type="range" name="size" min="14" max="26" step="1" value="18" aria-label="Text size">
+        <legend>Text size <output id="size-out"></output></legend>
+        <input type="range" name="zoom" min="0" max="4" step="1" value="1" aria-label="Text size">
       </fieldset>
+      <p class="credit">IBM PC fonts: <a href="https://int10h.org/oldschool-pc-fonts/" target="_blank" rel="noopener">Ultimate Oldschool PC Font Pack</a> by VileR, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
       <div class="actions">
         <button type="button" id="new-game">NEW GAME</button>
         <button value="close">CLOSE</button>

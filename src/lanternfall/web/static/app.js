@@ -21,26 +21,52 @@
   }
 
   // ---------------------------------------------------------------- settings
-  const defaults = { theme: "green", fx: true, teletype: true, beep: false, size: 18 };
+  // Pixel fonts are only sharp when each font pixel covers a whole number of
+  // screen pixels, so text size is a zoom step that snaps to the display.
+  const FONTS = { mda: 14, vga: 16, modern: 12 };   // native cell height in px
+  const ZOOMS = [1, 1.5, 2, 2.5, 3];
+  const defaults = { theme: "green", font: "mda", fx: true, teletype: true, beep: false, zoom: 1 };
   const settings = Object.assign({}, defaults, JSON.parse(localStorage.getItem("lf.settings") || "{}"));
+  delete settings.size;                              // replaced by zoom
+  if (!(settings.font in FONTS)) settings.font = defaults.font;
+  if (!(settings.zoom in ZOOMS)) settings.zoom = defaults.zoom;
+
+  function textSize() {
+    const native = FONTS[settings.font];
+    const zoom = ZOOMS[settings.zoom];
+    if (settings.font === "modern") return native * zoom;
+    const dpr = window.devicePixelRatio || 1;
+    const scale = Math.max(1, Math.round(zoom * dpr));  // whole screen pixels per font pixel
+    return (native * scale) / dpr;
+  }
 
   function applySettings() {
-    document.body.className = `theme-${settings.theme}` + (settings.fx ? " fx-on" : "");
-    document.documentElement.style.setProperty("--size", `${settings.size}px`);
+    document.body.className = `theme-${settings.theme} font-${settings.font}` + (settings.fx ? " fx-on" : "");
+    const px = textSize();
+    document.documentElement.style.setProperty("--size", `${px}px`);
     const f = dialog.querySelector("form");
     f.theme.value = settings.theme;
+    f.font.value = settings.font;
     f.fx.checked = settings.fx;
     f.teletype.checked = settings.teletype;
     f.beep.checked = settings.beep;
-    f.size.value = settings.size;
+    f.zoom.value = settings.zoom;
+    $("#size-out").textContent = `${px}px`;
     localStorage.setItem("lf.settings", JSON.stringify(settings));
   }
 
+  // Re-snap when the window moves to another screen or the browser zoom changes.
+  function watchPixelRatio() {
+    matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+      .addEventListener("change", () => { applySettings(); watchPixelRatio(); }, { once: true });
+  }
+  watchPixelRatio();
+
   dialog.addEventListener("input", (e) => {
     const t = e.target;
-    if (t.name === "theme") settings.theme = t.value;
+    if (t.name === "theme" || t.name === "font") settings[t.name] = t.value;
     else if (t.type === "checkbox") settings[t.name] = t.checked;
-    else if (t.name === "size") settings.size = Number(t.value);
+    else if (t.name === "zoom") settings.zoom = Number(t.value);
     applySettings();
   });
   $("#menu-btn").addEventListener("click", () => dialog.showModal());
