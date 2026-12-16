@@ -8,8 +8,10 @@ Plan: see the project plan doc (milestones 1 to 5).
 
 ## Status
 
-**Milestone 1: engine in a terminal.** Chapter one ("The Home Light") is
-playable end to end: 9 locations, the classic parser, saves and undo.
+- **Milestone 1: engine in a terminal.** Chapter one ("The Home Light") is
+  playable end to end: 9 locations, the classic parser, saves and undo.
+- **Milestone 2: on the web.** FastAPI server, CRT terminal page with four
+  themes, teletype text, command history, autosave in SQLite, phone layout.
 
 ## Play
 
@@ -18,7 +20,14 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 lanternfall            # or: python -m lanternfall
 lanternfall --fast     # no teletype effect
+lanternfall-web        # then open http://127.0.0.1:8000
 ```
+
+The web version autosaves after every command to `~/.lanternfall/lanternfall.db`
+(change it with `--db` or `LANTERNFALL_DB`). Your browser keeps a random player
+id, so reopening the page picks up where you left off. MENU has themes, the screen font (IBM MDA, IBM VGA or a modern one),
+effects, text size and NEW GAME. Up and down arrows step through past commands; any key
+or tap skips the teletype.
 
 Commands: `LOOK`, `TAKE LANTERN`, `N`/`GO NORTH`, `EXAMINE LOGBOOK`,
 `OPEN DOOR WITH KEY`, `INVENTORY`, `SCORE`, `UNDO`, `SAVE [name]`,
@@ -43,6 +52,9 @@ solvable after each change.
 | `src/lanternfall/engine.py` | Game state, rules, darkness, saves, undo, AI fallback hook |
 | `src/lanternfall/content/world.yaml` | Chapter one: rooms, items and puzzle rules |
 | `src/lanternfall/cli.py` | Terminal front end with teletype effect |
+| `src/lanternfall/web/app.py` | FastAPI app: page, `/ws` WebSocket game sessions |
+| `src/lanternfall/web/store.py` | SQLite autosaves and named save slots per player |
+| `src/lanternfall/web/static/` | The CRT terminal page (HTML, CSS, JavaScript; no build step) |
 
 ## Writing content
 
@@ -66,3 +78,11 @@ fails, and the interpreter may only return a command the classic parser
 understands, so the AI never decides outcomes. The Claude-backed interpreter
 lands in milestone 4; until then the hook is unused. Turn it off with
 `--no-ai`.
+
+## Credits
+
+The IBM MDA and VGA screen fonts are from the
+[Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/) by
+VileR, licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The font files
+and their licence are in `src/lanternfall/web/static/fonts/`.
