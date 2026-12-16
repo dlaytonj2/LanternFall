@@ -13,10 +13,33 @@ intro: |
   (Type HELP if you are new to this sort of thing.)
 start: cottage
 max_score: 50
+hint_item: logbook
+
+# Each turn is ten minutes. The game starts mid-afternoon on a falling tide;
+# fog comes in at dusk and night falls at eight.
+clock:
+  start: "15:00"
+  minutes_per_turn: 10
+  tide_period: 360
+  low_tide_at: "17:00"
+  low_window: 90
+  high_window: 60
+  night: ["20:00", "06:00"]
+  fog: [["18:30", "23:59"], ["00:00", "08:30"]]
+
+clock_messages:
+  tide_low: The tide has drawn right back, baring the black rocks to the north of the shore.
+  tide_high: The tide is in. Surf booms against the foot of the cliffs.
+  night: Night has fallen over Vell.
+  day: A grey dawn seeps over the island.
+  fog: Fog rolls in off the sea, thick as wool.
+  clear: The fog thins and lifts.
 
 rooms:
   cottage:
     name: Keeper's Cottage
+    map: [0, 1]
+    map_label: Cottage
     description: |
       A low stone room that smells of paraffin and wet wool. A narrow bed,
       a table with a single drawer, and a shortwave radio hissing quietly
@@ -27,10 +50,17 @@ rooms:
 
   yard:
     name: Windy Yard
+    map: [1, 1]
+    map_label: Yard
+    outdoor: true
     description: |
       Wet grass flattened by the wind. The cottage sits to the west. A
       cinder path climbs north toward the lighthouse, wooden steps drop
       east to the shore, and a squat oil shed hunches to the south.
+    fog_description: |
+      The fog is so thick the cottage is only a smudge of window-glow to
+      the west. You know the way by heart: the path north to the tower,
+      the steps east to the shore, the oil shed to the south.
     exits:
       west: cottage
       in: cottage
@@ -44,6 +74,8 @@ rooms:
 
   oil_shed:
     name: Oil Shed
+    map: [1, 2]
+    map_label: Oil shed
     description: |
       Shelves of dented tins, coils of rope, and a calendar stopped at a
       month nobody remembers. Light leaks through a cracked pane. The
@@ -54,6 +86,9 @@ rooms:
 
   cliff_path:
     name: Foot of the Lighthouse
+    map: [1, 0]
+    map_label: Tower ft
+    outdoor: true
     description: |
       The path ends at the white flank of the tower, streaked with rust
       and gull droppings. Far below, surf chews on the rocks. A heavy
@@ -71,6 +106,8 @@ rooms:
 
   tower_base:
     name: Base of the Tower
+    map: [1, -1]
+    map_label: Tower
     dark: true
     description: |
       A round chamber of whitewashed stone, cold as a well. An iron
@@ -83,6 +120,8 @@ rooms:
 
   watch_room:
     name: Watch Room
+    map: [1, -1, 1]
+    map_label: Watch rm
     dark: true
     description: |
       The keeper's watch room. A brass clockwork drum fills the centre,
@@ -94,6 +133,8 @@ rooms:
 
   lamp_room:
     name: Lamp Room
+    map: [1, -1, 2]
+    map_label: Lamp rm
     description: |
       Glass on every side, and fog pressed against it like wool. In the
       middle sits the great lamp inside its ring of prisms, cold and
@@ -103,17 +144,30 @@ rooms:
 
   shore:
     name: Shingle Shore
+    map: [2, 1]
+    map_label: Shore
+    outdoor: true
     description: |
       Grey pebbles, grey water, grey sky. A long tangle of kelp has been
       thrown up by the night's storm. Steps lead west back up to the yard,
       and the shore runs north toward the tide pools.
+    fog_description: |
+      Grey pebbles underfoot and grey nothing beyond. The fog has eaten the
+      sea; you can only hear it. The kelp heap is a dark hump at your feet.
+      Steps lead west, up to the yard. The shore runs on north.
     exits:
       west: yard
       up: yard
-      north: tidepools
+      north:
+        to: tidepools
+        requires: tide_low
+        blocked: The way north is under a metre of churning grey water. Come back at low tide.
 
   tidepools:
     name: Tide Pools
+    map: [2, 0]
+    map_label: Pools
+    outdoor: true
     description: |
       Shallow pools in black rock, each one a small cold world of
       anemones and darting shrimp. The shore lies south.
@@ -144,7 +198,13 @@ items:
     aliases: [lantern]
     location: cottage
     light_when: lantern_lit
-    description: A dented tin storm lantern, about a quarter full of oil. It is not lit.
+    fuel:
+      start: 60
+      max: 150
+      low: 10
+      low_message: The lantern flame shrinks to a blue bead. It needs oil soon.
+      out_message: The lantern gutters, flares once, and goes out. It's dry.
+    description: A dented tin storm lantern. It is not lit.
     description_when:
       lantern_lit: A dented tin storm lantern, burning with a steady yellow flame.
 
@@ -282,6 +342,12 @@ rules:
   - verbs: [light]
     object: lantern
     with: matchbox
+    requires: {empty: [lantern]}
+    message: You strike a match, but the wick is dry. The lantern needs oil.
+
+  - verbs: [light]
+    object: lantern
+    with: matchbox
     requires: {not_flags: [lantern_lit]}
     effects: {set: [lantern_lit]}
     message: You strike a match and touch it to the wick. The lantern glows warm and yellow.
@@ -299,6 +365,19 @@ rules:
     effects: {clear: [lantern_lit]}
     message: You turn the wick down until the flame goes out.
     fail: It isn't lit.
+
+  - verbs: [pour, use]
+    object: oil_can
+    with: lantern
+    effects: {refuel: [lantern]}
+    message: You top up the lantern from the oil can, careful not to spill.
+
+  - verbs: [fill]
+    object: lantern
+    requires: {has: [oil_can]}
+    effects: {refuel: [lantern]}
+    message: You top up the lantern from the oil can, careful not to spill.
+    fail: You have nothing to fill it with.
 
   # Oil shed
   - verbs: [open]
@@ -409,3 +488,37 @@ rules:
   - verbs: [light]
     object: great_lamp
     message: You'll need a flame. Matches, perhaps.
+
+# Logbook hints, in the order the chapter usually goes. HINT shows the first
+# one that still applies: a nudge first, then the plain answer.
+hints:
+  - when: {not_flags: [key_found]}
+    nudge: Keep the log close. Things get tucked between its pages.
+    answer: EXAMINE LOGBOOK. Something is pressed inside it.
+  - when: {not_flags: [drawer_open]}
+    nudge: Matches live where they always have, in the table.
+    answer: OPEN DRAWER, then TAKE MATCHES.
+  - when: {not_flags: [lantern_lit, lamp_fuelled]}
+    nudge: Never climb the tower stair without a light.
+    answer: TAKE LANTERN, then LIGHT LANTERN. If it is dry, FILL LANTERN WITH OIL.
+  - when: {not_flags: [shed_open]}
+    nudge: The little brass key is stamped OIL, the same as a certain padlock.
+    answer: From the yard, OPEN SHED DOOR WITH KEY, then go SOUTH.
+  - when: {not_flags: [lamp_fuelled], lacks: [oil_can]}
+    nudge: The great lamp will be bone dry. The shed has oil.
+    answer: In the oil shed, TAKE OIL.
+  - when: {not_flags: [crank_found]}
+    nudge: Last night's storm threw half the tower's gear onto the shore.
+    answer: Go east from the yard to the shore and SEARCH KELP.
+  - when: {not_flags: [tower_open]}
+    nudge: The tower door sticks whenever the air is salty, which is always.
+    answer: Go north from the yard and OPEN DOOR.
+  - when: {not_flags: [clockwork_wound]}
+    nudge: A light that doesn't turn is no light at all. Something wants winding.
+    answer: Carry the crank up to the watch room and WIND CLOCKWORK.
+  - when: {not_flags: [lamp_fuelled]}
+    nudge: The great lamp drinks a whole can at a sitting.
+    answer: In the lamp room, POUR OIL INTO LAMP.
+  - when: {not_flags: [lamp_lit]}
+    nudge: Everything is ready. All it needs is a flame.
+    answer: In the lamp room, LIGHT LAMP WITH MATCHES.

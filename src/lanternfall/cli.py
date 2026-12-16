@@ -17,7 +17,10 @@ PROMPT = "\n> "
 
 def _emit(lines: list[str], settings: Settings) -> None:
     for line in lines:
-        text = "\n".join(textwrap.fill(p, 72) if p else "" for p in line.split("\n"))
+        # Wrap prose to 72 columns, but leave drawings (the map) exactly as drawn.
+        text = "\n".join(
+            p if not p or "  " in p else textwrap.fill(p, 72) for p in line.split("\n")
+        )
         if settings.teletype and sys.stdout.isatty():
             for ch in text + "\n":
                 sys.stdout.write(ch)

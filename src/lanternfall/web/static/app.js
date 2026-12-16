@@ -157,8 +157,42 @@
     $("#room").textContent = s.room.toUpperCase();
     $("#score").textContent = s.score;
     $("#max").textContent = s.max_score;
-    $("#turns").textContent = s.turns;
+    if (s.time) {
+      $("#clock").textContent = s.time;
+      const tide = { low: "LOW TIDE", high: "HIGH TIDE", rising: "TIDE RISING", falling: "TIDE FALLING" }[s.tide] || "";
+      $("#tide").textContent = tide + (s.fog ? " / FOG" : "");
+      document.body.classList.toggle("is-night", !!s.night);
+    }
+    if (s.map) {
+      $("#map").textContent = s.map;
+      centreMapOnPlayer();
+    }
   }
+
+  // On a narrow screen the map scrolls sideways; keep your own room in view.
+  function centreMapOnPlayer() {
+    const panel = $("#map");
+    if (panel.hidden || panel.scrollWidth <= panel.clientWidth) return;
+    const lines = panel.textContent.split("\n");
+    const longest = Math.max(...lines.map((l) => l.length));
+    const row = lines.find((l) => /[>][^<]*[<]/.test(l) && !l.startsWith(">you<"));
+    if (!row || !longest) return;
+    const charW = panel.scrollWidth / longest;
+    const col = row.indexOf(">") + 5;
+    panel.scrollLeft = Math.max(0, col * charW - panel.clientWidth / 2);
+  }
+
+  // The map panel sits above the text and remembers whether it was open.
+  const mapPanel = $("#map");
+  const mapBtn = $("#map-btn");
+  function setMap(open) {
+    mapPanel.hidden = !open;
+    mapBtn.setAttribute("aria-expanded", String(open));
+    localStorage.setItem("lf.map", open ? "1" : "");
+    if (open) centreMapOnPlayer();
+  }
+  mapBtn.addEventListener("click", () => { setMap(mapPanel.hidden); input.focus(); });
+  setMap(localStorage.getItem("lf.map") === "1");
 
   // ------------------------------------------------------------- connection
   let ws;

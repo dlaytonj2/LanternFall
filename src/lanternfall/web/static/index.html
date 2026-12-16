@@ -17,10 +17,13 @@
         <span class="sep">|</span>
         <span>SCORE <b id="score">0</b>/<b id="max">0</b></span>
         <span class="sep">|</span>
-        <span>TURNS <b id="turns">0</b></span>
+        <span><b id="clock">--:--</b> <span id="tide">TIDE</span></span>
       </span>
+      <button class="menu-btn" id="map-btn" aria-controls="map" aria-expanded="false" title="Show the map">[ MAP ]</button>
       <button class="menu-btn" id="menu-btn" aria-haspopup="dialog" aria-controls="settings" title="Settings">[ MENU ]</button>
     </header>
+
+    <pre id="map" class="map" aria-label="Map of the places you have found" hidden></pre>
 
     <main id="screen" class="screen" role="log" aria-live="polite" aria-label="Game output"></main>
 
