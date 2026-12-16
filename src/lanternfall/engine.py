@@ -106,11 +106,28 @@ class Game:
         )
         self._undo: list[State] = []
         self.quit_requested = False
+        self.last_ok = True  # False when the last line ended in an error
 
     # ------------------------------------------------------------------ API
 
     def start(self) -> list[str]:
         return [self.world.intro.strip(), "", *self._describe_room(force=True)]
+
+    def resume(self, state: State) -> list[str]:
+        """Continue a saved game, e.g. when a browser reconnects."""
+        self.state = state
+        self._undo.clear()
+        return ["(Welcome back, keeper.)", "", *self._describe_room(force=True)]
+
+    def status(self) -> dict:
+        st = self.state
+        return {
+            "room": self.world.rooms[st.room].name,
+            "score": st.score,
+            "max_score": self.world.max_score,
+            "turns": st.turns,
+            "finished": st.finished,
+        }
 
     def handle(self, line: str) -> list[str]:
         """Run one typed line (possibly several chained commands)."""
@@ -119,6 +136,7 @@ class Game:
         out: list[str] = []
         for part in split_commands(line) or [""]:
             reply, ok = self._handle_one(part)
+            self.last_ok = ok
             out.extend(reply)
             if not ok or self.state.finished or self.quit_requested:
                 break
@@ -276,7 +294,7 @@ class Game:
         for item, dest in eff.move.items():
             st.locations[item] = st.room if dest == HERE else dest
         st.score += eff.score
-        out = [rule.message.strip()]
+        out = [_flow(rule.message)]
         if eff.end:
             st.finished = True
             out += ["", "*** End of chapter one ***", self._score_line()]
@@ -303,8 +321,8 @@ class Game:
         item = self.world.items[obj]
         for flag, text in item.description_when.items():
             if flag in self.state.flags:
-                return [text.strip()]
-        return [item.description.strip()]
+                return [_flow(text)]
+        return [_flow(item.description)]
 
     _do_read = _do_examine
 
@@ -403,7 +421,7 @@ class Game:
             return [room.name.upper(), "It is pitch dark. You can hear your own breathing echo off stone."]
         out = [room.name.upper()]
         if force or first_visit or st.verbose:
-            out.append(room.description.strip())
+            out.append(_flow(room.description))
         items = [
             self.world.items[i].name for i, loc in st.locations.items()
             if loc == st.room and not self.world.items[i].scenery
@@ -423,6 +441,12 @@ class _Refusal(Exception):
 
 class _Unknown(Exception):
     """A word the game doesn't know; the AI assist may get a chance."""
+
+
+def _flow(text: str) -> str:
+    """Join YAML's hard-wrapped lines so the screen can wrap to its own width."""
+    paragraphs = [" ".join(line.strip() for line in para.splitlines()) for para in text.strip().split("\n\n")]
+    return "\n\n".join(paragraphs)
 
 
 def _a(name: str) -> str:
