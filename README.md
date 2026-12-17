@@ -15,6 +15,8 @@ Plan: see the project plan doc (milestones 1 to 5).
 - **Milestone 3: the living island.** A game clock (ten minutes a turn) with
   tides, fog, day and night; tide pools you can only reach at low water; a
   lantern that burns oil; an ASCII auto-map; and logbook hints.
+- **Milestone 4: AI assist.** When the classic parser can't read a sentence,
+  Claude turns it into one plain command, which the game then runs as usual.
 
 ## Play
 
@@ -35,7 +37,7 @@ or tap skips the teletype.
 Commands: `LOOK`, `TAKE LANTERN`, `N`/`GO NORTH`, `EXAMINE LOGBOOK`,
 `OPEN DOOR WITH KEY`, `INVENTORY`, `MAP`, `TIME`, `HINT`,
 `WAIT UNTIL LOW TIDE` (or `HIGH TIDE`, `NIGHT`, `DAY`), `SCORE`, `UNDO`, `SAVE [name]`,
-`RESTORE [name or code]`, `SAVE CODE`, `VERBOSE`, `BRIEF`, `HELP`, `QUIT`.
+`RESTORE [name or code]`, `SAVE CODE`, `VERBOSE`, `BRIEF`, `ASSIST ON/OFF`, `HELP`, `QUIT`.
 Chain commands with commas or "then": `take key, n then look`.
 
 ## Tests
@@ -57,6 +59,7 @@ solvable after each change.
 | `src/lanternfall/content/world.yaml` | Chapter one: rooms, items and puzzle rules |
 | `src/lanternfall/clock.py` | Game time: tides, night and fog, all derived from the turn count |
 | `src/lanternfall/mapper.py` | The ASCII auto-map, one level at a time |
+| `src/lanternfall/assist.py` | AI assist: Claude rewrites unreadable sentences as one allowed command |
 | `src/lanternfall/cli.py` | Terminal front end with teletype effect |
 | `src/lanternfall/web/app.py` | FastAPI app: page, `/ws` WebSocket game sessions |
 | `src/lanternfall/web/store.py` | SQLite autosaves and named save slots per player |
@@ -79,11 +82,30 @@ The loader rejects unknown rooms, items and directions at startup.
 
 ## AI assist
 
-On by default. The engine calls an `Interpreter` only when the classic parser
-fails, and the interpreter may only return a command the classic parser
-understands, so the AI never decides outcomes. The Claude-backed interpreter
-lands in milestone 4; until then the hook is unused. Turn it off with
-`--no-ai`.
+On by default. When the classic parser can't read what you typed, the game
+asks Claude (`claude-opus-5-5`, low effort) to rewrite it as one command,
+using only the game's verbs, the objects you can see and the exits here.
+The game shows the command it ran in brackets, then runs it like any typed
+command, so the AI never decides what happens and can't invent objects.
+
+```
+> could you scoop up that dented old lamp
+(TAKE LANTERN)
+Taken.
+```
+
+To use it, sign in once on your machine:
+
+```bash
+ant auth login            # or: export ANTHROPIC_API_KEY=...
+```
+
+Without credentials the game works exactly as before; assist just stays
+quiet. Type `ASSIST OFF` / `ASSIST ON` in the game, untick it in the web MENU,
+or start the terminal game with `--no-ai`. Each session makes at most 60 AI
+calls, and only for lines the classic parser couldn't read. Those lines are
+logged to `~/.lanternfall/misses.jsonl` so new synonyms can be added to the
+parser over time.
 
 ## Credits
 

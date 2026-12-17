@@ -6,9 +6,16 @@ from lanternfall.web.app import create_app
 PLAYER = "test-player-0001"
 
 
+class FakeInterpreter:
+    enabled = True
+
+    def translate(self, line, context):
+        return "take lantern" if "lamp" in line else None
+
+
 @pytest.fixture
 def client(tmp_path):
-    return TestClient(create_app(tmp_path / "test.db"))
+    return TestClient(create_app(tmp_path / "test.db", interpreter_factory=FakeInterpreter))
 
 
 def receive_text(ws):
@@ -82,3 +89,18 @@ def test_bad_player_id_rejected(client):
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/ws?player=x") as ws:
             ws.receive_json()
+
+
+def test_assist_translates_and_can_be_switched_off(client):
+    with client.websocket_connect(f"/ws?player={PLAYER}") as ws:
+        msg, _ = receive_text(ws)
+        assert msg["status"]["assist"] is True
+        ws.send_json({"type": "command", "text": "please grab the old lamp"})
+        _, text = receive_text(ws)
+        assert text.startswith("(TAKE LANTERN)")
+        ws.send_json({"type": "settings", "assist": False})
+        status = ws.receive_json()
+        assert status["type"] == "status" and status["status"]["assist"] is False
+        ws.send_json({"type": "command", "text": "please grab the old lamp"})
+        msg, text = receive_text(ws)
+        assert "(TAKE" not in text and msg["error"] is True

@@ -7,6 +7,7 @@ import sys
 import textwrap
 import time
 
+from .assist import make_interpreter
 from .engine import Game
 from .loader import load_world
 from .saves import FileSaveStore
@@ -39,8 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     settings = Settings(ai_assist=not args.no_ai, teletype=not args.fast)
-    # The AI interpreter arrives in milestone 4; until then this is a no-op.
-    game = Game(load_world(args.world), saves=FileSaveStore(args.saves), interpreter=None)
+    interpreter = make_interpreter(settings.ai_assist)
+    game = Game(load_world(args.world), saves=FileSaveStore(args.saves), interpreter=interpreter)
     _emit(game.start(), settings)
     while not game.quit_requested:
         try:

@@ -25,7 +25,7 @@
   // screen pixels, so text size is a zoom step that snaps to the display.
   const FONTS = { mda: 14, vga: 16, modern: 12 };   // native cell height in px
   const ZOOMS = [1, 1.5, 2, 2.5, 3];
-  const defaults = { theme: "green", font: "mda", fx: true, teletype: true, beep: false, zoom: 1 };
+  const defaults = { theme: "green", font: "mda", fx: true, teletype: true, beep: false, zoom: 1, assist: true };
   const settings = Object.assign({}, defaults, JSON.parse(localStorage.getItem("lf.settings") || "{}"));
   delete settings.size;                              // replaced by zoom
   if (!(settings.font in FONTS)) settings.font = defaults.font;
@@ -50,6 +50,7 @@
     f.fx.checked = settings.fx;
     f.teletype.checked = settings.teletype;
     f.beep.checked = settings.beep;
+    f.assist.checked = settings.assist;
     f.zoom.value = settings.zoom;
     $("#size-out").textContent = `${px}px`;
     localStorage.setItem("lf.settings", JSON.stringify(settings));
@@ -66,6 +67,7 @@
     const t = e.target;
     if (t.name === "theme" || t.name === "font") settings[t.name] = t.value;
     else if (t.type === "checkbox") settings[t.name] = t.checked;
+    if (t.name === "assist") send({ type: "settings", assist: settings.assist });
     else if (t.name === "zoom") settings.zoom = Number(t.value);
     applySettings();
   });
@@ -204,10 +206,17 @@
     ws = new WebSocket(`${proto}://${location.host}/ws?player=${encodeURIComponent(playerId())}`);
     ws.onopen = () => {
       retry = 0;
+      ws.send(JSON.stringify({ type: "settings", assist: settings.assist }));
       while (pending.length) ws.send(pending.shift());
     };
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
+      if (msg.type === "status") showStatus(msg.status);
+      // ASSIST ON/OFF typed in the game updates the menu checkbox too.
+      if (msg.type === "output" && "error" in msg && msg.status && msg.status.assist !== settings.assist) {
+        settings.assist = msg.status.assist;
+        applySettings();
+      }
       if (msg.type === "output") {
         if (msg.error) beep();
         enqueue(msg.lines);
