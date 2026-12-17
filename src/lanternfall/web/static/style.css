@@ -171,9 +171,30 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); }
 .font-mda :is(.bar, .prompt), .font-vga :is(.bar, .prompt) { padding: .5em 0; }
 .font-mda .settings h2, .font-vga .settings h2 { letter-spacing: 0; font-weight: 400; color: var(--hi); }
 
+.map {
+  margin: 0;
+  padding: .5em 0;
+  border-bottom: 1px dashed var(--dim);
+  font: inherit;
+  line-height: var(--lh);
+  white-space: pre;
+  overflow-x: auto;
+  color: var(--fg);
+  max-height: 40vh;
+}
+.map[hidden] { display: none; }
+/* Two rows: title and buttons, then the status line. */
+.bar { flex-wrap: wrap; row-gap: .25em; }
+.bar .status { order: 3; flex: 1 0 100%; justify-content: flex-start; }
+#map-btn { margin-left: auto; }
+#map-btn[aria-expanded="true"] { background: var(--fg); color: var(--bg); }
+
 @media (max-width: 600px) {
   .brand, .sep { display: none; }
   .status { justify-content: flex-start; }
+  .bar { gap: .5rem; }
+  .bar .status { column-gap: 1ch; }
+  .menu-btn { padding: .1rem .3rem; white-space: nowrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

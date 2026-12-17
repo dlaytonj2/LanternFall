@@ -14,7 +14,9 @@ import zlib
 from dataclasses import asdict, dataclass, field
 from typing import Protocol
 
-from .models import HERE, NOWHERE, PLAYER, Item, Rule, World
+from . import clock as clockmod
+from .mapper import render as render_map
+from .models import HERE, NOWHERE, PLAYER, Item, Requires, Rule, World
 from .parser import Command, ParseError, parse, split_commands
 
 SAVE_VERSION = 1
@@ -23,8 +25,18 @@ UNDO_LIMIT = 50
 HELP_TEXT = """\
 Type short commands such as LOOK, TAKE LANTERN, GO NORTH (or just N),
 EXAMINE LOGBOOK, OPEN DOOR WITH KEY. You can chain them: TAKE KEY, N, LOOK.
-Other commands: INVENTORY (I), SCORE, WAIT (Z), UNDO, SAVE [name],
+Other commands: INVENTORY (I), MAP, TIME, HINT, SCORE, WAIT (Z),
+WAIT UNTIL LOW TIDE (or HIGH TIDE, NIGHT, DAY), UNDO, SAVE [name],
 RESTORE [name or code], SAVE CODE, VERBOSE, BRIEF, HELP, QUIT."""
+
+WAIT_TARGETS = {
+    "low tide": "tide_low", "low water": "tide_low", "low": "tide_low",
+    "high tide": "tide_high", "high water": "tide_high", "high": "tide_high",
+    "night": "night", "dark": "night", "nightfall": "night", "dusk": "night",
+    "day": "day", "dawn": "day", "morning": "day", "daylight": "day", "light": "day",
+    "fog": "fog", "clear": "clear", "the fog clears": "clear", "fog clears": "clear",
+}
+MAX_WAIT_TURNS = 72
 
 
 @dataclass
@@ -38,6 +50,8 @@ class State:
     verbose: bool = True
     finished: bool = False
     last_noun: str | None = None
+    fuel: dict[str, int] = field(default_factory=dict)
+    hints_seen: dict[str, int] = field(default_factory=dict)
 
     def to_json(self) -> str:
         data = asdict(self)
@@ -53,7 +67,8 @@ class State:
         data = payload["state"]
         data["flags"] = set(data["flags"])
         data["visited"] = set(data["visited"])
-        return cls(**data)
+        known = cls.__dataclass_fields__
+        return cls(**{k: v for k, v in data.items() if k in known})
 
 
 def encode_save_code(state: State) -> str:
@@ -103,7 +118,9 @@ class Game:
         self.state = State(
             room=world.start,
             locations={iid: item.location for iid, item in world.items.items()},
+            fuel={iid: item.fuel.start for iid, item in world.items.items() if item.fuel},
         )
+        self._sync_clock()
         self._undo: list[State] = []
         self.quit_requested = False
         self.last_ok = True  # False when the last line ended in an error
@@ -116,6 +133,10 @@ class Game:
     def resume(self, state: State) -> list[str]:
         """Continue a saved game, e.g. when a browser reconnects."""
         self.state = state
+        for iid, item in self.world.items.items():
+            if item.fuel:
+                state.fuel.setdefault(iid, item.fuel.start)
+        self._sync_clock()
         self._undo.clear()
         return ["(Welcome back, keeper.)", "", *self._describe_room(force=True)]
 
@@ -127,7 +148,19 @@ class Game:
             "max_score": self.world.max_score,
             "turns": st.turns,
             "finished": st.finished,
+            "time": self.moment.clock_time,
+            "tide": self.moment.tide,
+            "night": self.moment.night,
+            "fog": self.moment.fog,
+            "map": self.map_text(),
         }
+
+    @property
+    def moment(self) -> clockmod.Moment:
+        return clockmod.moment(self.world.clock, self.state.turns)
+
+    def map_text(self) -> str:
+        return render_map(self.world, self.state.room, self.state.visited)
 
     def handle(self, line: str) -> list[str]:
         """Run one typed line (possibly several chained commands)."""
@@ -163,8 +196,7 @@ class Game:
             return [str(err)], False
         self._undo.append(snapshot)
         del self._undo[:-UNDO_LIMIT]
-        self.state.turns += 1
-        return reply, True
+        return reply + self._advance(), True
 
     def _fallback(self, text: str, error: str) -> tuple[list[str], bool]:
         if self.interpreter is not None:
@@ -182,8 +214,7 @@ class Game:
                     self.state = snapshot
                 else:
                     self._undo.append(snapshot)
-                    self.state.turns += 1
-                    return [f"({translated.upper()})", *reply], True
+                    return [f"({translated.upper()})", *reply, *self._advance()], True
         return [error], False
 
     def _meta(self, text: str) -> list[str] | None:
@@ -191,8 +222,16 @@ class Game:
         if not words:
             return None
         head, arg = words[0], " ".join(words[1:])
-        if head in ("help", "?", "hint"):
+        if head in ("help", "?"):
             return [HELP_TEXT]
+        if head in ("hint", "hints", "stuck"):
+            return self._hint()
+        if head in ("map", "m") and not arg:
+            return [self.map_text()]
+        if head in ("time", "tide", "clock", "watch") and not arg:
+            return [clockmod.describe(self.moment)]
+        if head in ("wait", "z") and arg:
+            return self._wait_until(arg)
         if head in ("score",):
             return [self._score_line()]
         if head == "verbose":
@@ -261,7 +300,7 @@ class Game:
                 continue
             if not self._with_matches(rule, iobj):
                 continue
-            if self._requires_met(rule):
+            if self._requires_met(rule.requires):
                 return self._fire(rule)
             first_fail = first_fail or rule.fail
         return [first_fail] if first_fail else None
@@ -274,11 +313,14 @@ class Game:
         # "light lantern" works when the player is carrying the matches.
         return self.state.locations.get(rule.with_) == PLAYER
 
-    def _requires_met(self, rule: Rule) -> bool:
-        req, st = rule.requires, self.state
+    def _requires_met(self, req: Requires) -> bool:
+        st = self.state
         visible = set(self._visible())
         return (
             all(st.locations[i] == PLAYER for i in req.has)
+            and not any(st.locations[i] == PLAYER for i in req.lacks)
+            and all(st.fuel.get(i, 0) > 0 for i in req.fueled)
+            and all(st.fuel.get(i, 0) <= 0 for i in req.empty)
             and all(i in visible for i in req.present)
             and all(f in st.flags for f in req.flags)
             and not any(f in st.flags for f in req.not_flags)
@@ -293,6 +335,8 @@ class Game:
             st.flags.add(rule.once)
         for item, dest in eff.move.items():
             st.locations[item] = st.room if dest == HERE else dest
+        for item in eff.refuel:
+            st.fuel[item] = self.world.items[item].fuel.max
         st.score += eff.score
         out = [_flow(rule.message)]
         if eff.end:
@@ -372,7 +416,9 @@ class Game:
         return False
 
     def _room_lit(self) -> bool:
-        return not self.world.rooms[self.state.room].dark or self._has_light()
+        room = self.world.rooms[self.state.room]
+        needs_light = room.dark or (room.outdoor and "night" in self.state.flags)
+        return not needs_light or self._has_light()
 
     def _visible(self) -> list[str]:
         here = self.state.room
@@ -418,10 +464,17 @@ class Game:
         first_visit = st.room not in st.visited
         st.visited.add(st.room)
         if not self._room_lit():
+            if room.outdoor:
+                return [room.name.upper(), "Night has swallowed the island. You can't see your own hands."]
             return [room.name.upper(), "It is pitch dark. You can hear your own breathing echo off stone."]
         out = [room.name.upper()]
         if force or first_visit or st.verbose:
-            out.append(_flow(room.description))
+            text = room.description
+            if room.outdoor and "fog" in st.flags and room.fog_description:
+                text = room.fog_description
+            elif room.outdoor and "night" in st.flags and room.night_description:
+                text = room.night_description
+            out.append(_flow(text))
         items = [
             self.world.items[i].name for i, loc in st.locations.items()
             if loc == st.room and not self.world.items[i].scenery
@@ -429,6 +482,79 @@ class Game:
         if items:
             out.append("You can see " + _join([_a(n) for n in items]) + " here.")
         return out
+
+    # ---------------------------------------------------------------- time
+
+    def _sync_clock(self) -> set[str]:
+        """Replace the clock's flags with the current ones; return new ones."""
+        now = self.moment.flags
+        before = self.state.flags & clockmod.CLOCK_FLAGS
+        self.state.flags -= clockmod.CLOCK_FLAGS
+        self.state.flags |= now
+        return now - before
+
+    def _advance(self) -> list[str]:
+        """One turn passes: lights burn, the clock moves, the world reacts."""
+        st = self.state
+        st.turns += 1
+        out: list[str] = []
+        was_lit = self._room_lit()
+        for iid, item in self.world.items.items():
+            fuel = item.fuel
+            if not fuel or not item.light_when or item.light_when not in st.flags:
+                continue
+            st.fuel[iid] = max(0, st.fuel.get(iid, 0) - 1)
+            carried = st.locations[iid] in (PLAYER, st.room)
+            if st.fuel[iid] == fuel.low and carried:
+                out.append(fuel.low_message)
+            if st.fuel[iid] == 0:
+                st.flags.discard(item.light_when)
+                if carried:
+                    out.append(fuel.out_message)
+        for flag in sorted(self._sync_clock()):
+            msg = self.world.clock_messages.get(flag)
+            # You only notice the tide turning if you can see the sea.
+            outdoors = self.world.rooms[st.room].outdoor
+            if msg and (outdoors or not flag.startswith("tide")):
+                out.append(_flow(msg))
+        if was_lit and not self._room_lit():
+            out.append("It is now too dark to see.")
+        return [""] + out if out else []
+
+    def _wait_until(self, arg: str) -> list[str]:
+        words = arg.removeprefix("until ").removeprefix("for ").removeprefix("till ").strip()
+        words = words.removeprefix("the ").removesuffix(" comes").strip()
+        flag = WAIT_TARGETS.get(words)
+        if flag is None:
+            return ["You can WAIT UNTIL LOW TIDE, HIGH TIDE, NIGHT, DAY or FOG CLEARS."]
+        if flag in self.state.flags:
+            return ["No need to wait; it already is."]
+        self._undo.append(copy.deepcopy(self.state))
+        out = ["You settle down to wait."]
+        for _ in range(MAX_WAIT_TURNS):
+            out += [line for line in self._advance() if line]
+            if flag in self.state.flags or self.state.finished:
+                break
+        else:
+            out.append("You give up waiting.")
+        return out + [clockmod.describe(self.moment)]
+
+    # --------------------------------------------------------------- hints
+
+    def _hint(self) -> list[str]:
+        book = self.world.hint_item
+        if book and self.state.locations.get(book) != PLAYER:
+            name = self.world.items[book].name
+            return [f"Your notes are all in the {name}. You'd need to have it with you."]
+        for i, hint in enumerate(self.world.hints):
+            if self._requires_met(hint.when):
+                seen = self.state.hints_seen.get(str(i), 0)
+                self.state.hints_seen[str(i)] = seen + 1
+                if seen == 0:
+                    return ["You thumb the logbook open to a page in your own hand:",
+                            f'"{_flow(hint.nudge)}"', "(Type HINT again for a plainer clue.)"]
+                return ["Underneath, underlined twice:", f'"{_flow(hint.answer)}"']
+        return ["The logbook has nothing more to tell you tonight."]
 
     def _score_line(self) -> str:
         st = self.state
