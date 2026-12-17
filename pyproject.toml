@@ -13,6 +13,7 @@ dependencies = [
     "PyYAML>=6.0",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
+    "anthropic>=2.22",
 ]
 
 [project.optional-dependencies]

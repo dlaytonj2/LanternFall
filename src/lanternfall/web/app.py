@@ -8,6 +8,7 @@ Protocol (JSON messages):
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 from importlib import resources
@@ -17,6 +18,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from ..assist import make_interpreter
 from ..engine import Game, State
 from ..loader import load_world
 from ..models import World
@@ -26,7 +28,13 @@ PLAYER_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 MAX_COMMAND = 200
 
 
-def create_app(db_path: str | Path | None = None, world: World | None = None) -> FastAPI:
+def create_app(
+    db_path: str | Path | None = None,
+    world: World | None = None,
+    interpreter_factory=None,
+) -> FastAPI:
+    """interpreter_factory() makes one AI interpreter per connection (tests pass a fake)."""
+    interpreter_factory = interpreter_factory or make_interpreter
     db = Database(db_path or os.environ.get("LANTERNFALL_DB", "~/.lanternfall/lanternfall.db"))
     world = world or load_world()
     static = Path(str(resources.files("lanternfall.web").joinpath("static")))
@@ -51,8 +59,10 @@ def create_app(db_path: str | Path | None = None, world: World | None = None) ->
             return
         await ws.accept()
 
+        interpreter = interpreter_factory()
+
         def new_game() -> tuple[Game, list[str]]:
-            game = Game(world, saves=db.slots(player), interpreter=None)
+            game = Game(world, saves=db.slots(player), interpreter=interpreter)
             return game, game.start()
 
         game, lines = new_game()
@@ -71,9 +81,14 @@ def create_app(db_path: str | Path | None = None, world: World | None = None) ->
                 if kind == "new_game":
                     db.clear_autosave(player)
                     game, lines = new_game()
+                elif kind == "settings" and interpreter is not None:
+                    interpreter.enabled = bool(msg.get("assist", True))
+                    await ws.send_json({"type": "status", "status": game.status()})
+                    continue
                 elif kind == "command":
                     text = str(msg.get("text", ""))[:MAX_COMMAND]
-                    lines = game.handle(text)
+                    # The AI assist may call the network, so keep the event loop free.
+                    lines = await asyncio.to_thread(game.handle, text)
                     if game.quit_requested:
                         game.quit_requested = False
                         lines += ["", "(Close the tab whenever you like. Your game is saved.)"]

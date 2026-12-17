@@ -27,7 +27,8 @@ Type short commands such as LOOK, TAKE LANTERN, GO NORTH (or just N),
 EXAMINE LOGBOOK, OPEN DOOR WITH KEY. You can chain them: TAKE KEY, N, LOOK.
 Other commands: INVENTORY (I), MAP, TIME, HINT, SCORE, WAIT (Z),
 WAIT UNTIL LOW TIDE (or HIGH TIDE, NIGHT, DAY), UNDO, SAVE [name],
-RESTORE [name or code], SAVE CODE, VERBOSE, BRIEF, HELP, QUIT."""
+RESTORE [name or code], SAVE CODE, VERBOSE, BRIEF, ASSIST ON/OFF, HELP, QUIT.
+You can also type whole sentences; AI assist turns them into commands."""
 
 WAIT_TARGETS = {
     "low tide": "tide_low", "low water": "tide_low", "low": "tide_low",
@@ -153,6 +154,7 @@ class Game:
             "night": self.moment.night,
             "fog": self.moment.fog,
             "map": self.map_text(),
+            "assist": self.assist_on,
         }
 
     @property
@@ -199,7 +201,7 @@ class Game:
         return reply + self._advance(), True
 
     def _fallback(self, text: str, error: str) -> tuple[list[str], bool]:
-        if self.interpreter is not None:
+        if self.assist_on:
             context = {
                 "room": self.world.rooms[self.state.room].name,
                 "visible": [self.world.items[i].name for i in self._visible()],
@@ -210,8 +212,12 @@ class Game:
                 snapshot = copy.deepcopy(self.state)
                 try:
                     reply = self._execute(parse(translated))
-                except (ParseError, _Unknown, _Refusal):
+                except (ParseError, _Unknown):
                     self.state = snapshot
+                except _Refusal as refusal:
+                    # Understood, but it can't be done: say why, as for typed commands.
+                    self.state = snapshot
+                    return [f"({translated.upper()})", str(refusal)], False
                 else:
                     self._undo.append(snapshot)
                     return [f"({translated.upper()})", *reply, *self._advance()], True
@@ -224,6 +230,8 @@ class Game:
         head, arg = words[0], " ".join(words[1:])
         if head in ("help", "?"):
             return [HELP_TEXT]
+        if head in ("assist", "ai"):
+            return self._assist(arg)
         if head in ("hint", "hints", "stuck"):
             return self._hint()
         if head in ("map", "m") and not arg:
@@ -538,6 +546,20 @@ class Game:
         else:
             out.append("You give up waiting.")
         return out + [clockmod.describe(self.moment)]
+
+    @property
+    def assist_on(self) -> bool:
+        return self.interpreter is not None and getattr(self.interpreter, "enabled", True)
+
+    def _assist(self, arg: str) -> list[str]:
+        if self.interpreter is None or not hasattr(self.interpreter, "enabled"):
+            return ["AI assist isn't available in this game."]
+        if arg in ("on", "off"):
+            self.interpreter.enabled = arg == "on"
+        state = "on" if self.assist_on else "off"
+        return [f"AI assist is {state}. When I don't understand a sentence, "
+                "Claude suggests a plain command instead (shown in brackets). "
+                "Type ASSIST ON or ASSIST OFF to change it."]
 
     # --------------------------------------------------------------- hints
 
